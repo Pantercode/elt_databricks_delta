@@ -1,4 +1,4 @@
-# Bikes Lakehouse: rebalanceamento de bikes compartilhadas no Databricks
+﻿# Bikes Lakehouse: rebalanceamento de bikes compartilhadas no Databricks
 
 Projeto ponta a ponta em **Databricks**: ingestão de dados abertos de bikes compartilhadas (Citi Bike NYC), arquitetura medallion com **Lakeflow Declarative Pipelines (DLT)**, governança com **Unity Catalog**, orquestração com **Lakeflow Jobs (Workflows)** via **Databricks Asset Bundles**, e um modelo de previsão de demanda com **MLflow** + **UC Model Registry** que gera, de hora em hora, uma **lista de estações que vão esvaziar ou lotar** nas próximas horas.
 
@@ -139,7 +139,7 @@ databricks bundle deploy -t dev
 databricks bundle run bikes_backfill -t dev
 ```
 
-O backfill baixa 3 meses de viagens (~13 milhões de linhas; `start_month`/`end_month` são parâmetros do job), treina os dois modelos e gera a primeira lista de rebalanceamento.
+O backfill processa 2 meses de viagens (jun-jul/2024, ~9 milhões de linhas; `start_month`/`end_month` são parâmetros do job), treina os dois modelos e gera a primeira lista de rebalanceamento.
 
 ### 3. Operação contínua
 Despause `bikes_live_rebalancing` (de hora em hora) e `bikes_monthly_retrain` (mensal) na UI de Jobs. Em `dev` os schedules ficam pausados por padrão.
@@ -149,16 +149,6 @@ Abra a pasta do bundle no workspace (ou um Git folder com este repo), conecte a 
 
 ### Outra cidade
 O GBFS é um padrão aberto. Troque `gbfs_root_url`, `timezone`, `latitude` e `longitude` nas variáveis do bundle. O histórico de viagens (`02`) é específico da Citi Bike; para outra cidade, adapte o download mantendo o schema da silver.
-
-## Prints
-
-| | |
-|---|---|
-| Pipeline Lakeflow (DAG) | ![pipeline](docs/img/pipeline_dag.png) |
-| Job de backfill | ![job](docs/img/job_backfill.png) |
-| Catálogo no Unity Catalog | ![catalog](docs/img/catalog_explorer.png) |
-| Experimento MLflow | ![mlflow](docs/img/mlflow_experiment.png) |
-| Lista de rebalanceamento | ![mapa](docs/img/rebalancing_map.png) |
 
 ## Fontes de dados
 - [Citi Bike System Data](https://citibikenyc.com/system-data): viagens históricas (licença Citi Bike Data License Agreement).

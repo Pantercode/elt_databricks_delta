@@ -1,12 +1,12 @@
-# Três Lakeflow Jobs (Workflows), todos em compute serverless (sem cluster declarado).
+﻿# TrÃªs Lakeflow Jobs (Workflows), todos em compute serverless (sem cluster declarado).
 resources:
   jobs:
-    # ────────────────────────────────────────────────────────────────────────
-    # 1) Carga inicial completa: setup UC → ingestão → pipeline → features → treino
-    # ────────────────────────────────────────────────────────────────────────
+    # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    # 1) Carga inicial completa: setup UC â†’ ingestÃ£o â†’ pipeline â†’ features â†’ treino
+    # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     bikes_backfill:
       name: bikes_backfill
-      description: Carga histórica completa e primeiro treino dos modelos.
+      description: Carga histÃ³rica completa e primeiro treino dos modelos.
       max_concurrent_runs: 1
       queue:
         enabled: true
@@ -16,7 +16,7 @@ resources:
         - { name: timezone, default: "${var.timezone}" }
         - { name: latitude, default: "${var.latitude}" }
         - { name: longitude, default: "${var.longitude}" }
-        - { name: start_month, default: "2024-05" }
+        - { name: start_month, default: "2024-06" }
         - { name: end_month, default: "2024-07" }
       tasks:
         - task_key: setup_unity_catalog
@@ -82,12 +82,12 @@ resources:
           notebook_task:
             notebook_path: ../notebooks/08_governance_and_quality.ipynb
 
-    # ────────────────────────────────────────────────────────────────────────
-    # 2) De hora em hora: snapshot ao vivo + previsão do tempo → pipeline → recomendações
-    # ────────────────────────────────────────────────────────────────────────
+    # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    # 2) De hora em hora: snapshot ao vivo + previsÃ£o do tempo â†’ pipeline â†’ recomendaÃ§Ãµes
+    # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     bikes_live_rebalancing:
       name: bikes_live_rebalancing
-      description: Atualiza o estado das estações e gera a lista de rebalanceamento das próximas horas.
+      description: Atualiza o estado das estaÃ§Ãµes e gera a lista de rebalanceamento das prÃ³ximas horas.
       max_concurrent_runs: 1
       schedule:
         quartz_cron_expression: "0 5 * * * ?"
@@ -130,15 +130,15 @@ resources:
           notebook_task:
             notebook_path: ../notebooks/07_batch_inference_rebalancing.ipynb
 
-    # ────────────────────────────────────────────────────────────────────────
-    # 3) Mensal: novo mês de viagens → retreino com champion/challenger
-    # ────────────────────────────────────────────────────────────────────────
+    # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    # 3) Mensal: novo mÃªs de viagens â†’ retreino com champion/challenger
+    # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     bikes_monthly_retrain:
       name: bikes_monthly_retrain
-      description: Ingere o mês anterior, recalcula features e retreina; só promove se bater o champion.
+      description: Ingere o mÃªs anterior, recalcula features e retreina; sÃ³ promove se bater o champion.
       max_concurrent_runs: 1
       schedule:
-        quartz_cron_expression: "0 0 6 15 * ?" # dia 15, 06:00 (a Citi Bike publica o mês anterior até ~dia 10)
+        quartz_cron_expression: "0 0 6 15 * ?" # dia 15, 06:00 (a Citi Bike publica o mÃªs anterior atÃ© ~dia 10)
         timezone_id: ${var.timezone}
         pause_status: PAUSED
       parameters:

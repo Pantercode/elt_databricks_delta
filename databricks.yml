@@ -1,0 +1,48 @@
+# Databricks Asset Bundle: infraestrutura como código do projeto.
+#   databricks bundle validate
+#   databricks bundle deploy -t dev
+#   databricks bundle run bikes_backfill -t dev
+bundle:
+  name: bikes_lakehouse
+
+include:
+  - resources/*.yml
+
+sync:
+  exclude:
+    - .vscode/**
+    - docs/**
+
+variables:
+  catalog:
+    description: Catálogo do Unity Catalog onde tudo é criado
+    default: bikes_lakehouse
+  gbfs_root_url:
+    description: URL de auto-discovery GBFS (gbfs.json) do sistema de bikes
+    default: https://gbfs.lyft.com/gbfs/2.3/bkn/gbfs.json
+  timezone:
+    description: Fuso horário da cidade
+    default: America/New_York
+  latitude:
+    default: "40.7306"
+  longitude:
+    default: "-73.9866"
+
+targets:
+  dev:
+    mode: development # prefixa recursos com [dev usuario] e pausa schedules
+    default: true
+    workspace:
+      host: https://dbc-49e1e551-2a19.cloud.databricks.com
+    variables:
+      catalog: bikes_lakehouse
+
+  prod:
+    mode: production
+    workspace:
+      host: https://dbc-49e1e551-2a19.cloud.databricks.com
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    run_as:
+      user_name: ${workspace.current_user.userName}
+    variables:
+      catalog: bikes_lakehouse_prod

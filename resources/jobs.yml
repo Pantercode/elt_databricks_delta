@@ -1,0 +1,193 @@
+# Três Lakeflow Jobs (Workflows), todos em compute serverless (sem cluster declarado).
+resources:
+  jobs:
+    # ────────────────────────────────────────────────────────────────────────
+    # 1) Carga inicial completa: setup UC → ingestão → pipeline → features → treino
+    # ────────────────────────────────────────────────────────────────────────
+    bikes_backfill:
+      name: bikes_backfill
+      description: Carga histórica completa e primeiro treino dos modelos.
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+      parameters:
+        - { name: catalog, default: "${var.catalog}" }
+        - { name: gbfs_root_url, default: "${var.gbfs_root_url}" }
+        - { name: timezone, default: "${var.timezone}" }
+        - { name: latitude, default: "${var.latitude}" }
+        - { name: longitude, default: "${var.longitude}" }
+        - { name: start_month, default: "2024-05" }
+        - { name: end_month, default: "2024-07" }
+      tasks:
+        - task_key: setup_unity_catalog
+          notebook_task:
+            notebook_path: ../notebooks/00_setup_unity_catalog.ipynb
+
+        - task_key: ingest_trips
+          depends_on: [{ task_key: setup_unity_catalog }]
+          max_retries: 2
+          min_retry_interval_millis: 120000
+          timeout_seconds: 7200
+          notebook_task:
+            notebook_path: ../notebooks/02_ingest_trips_history.ipynb
+
+        - task_key: ingest_weather
+          depends_on: [{ task_key: setup_unity_catalog }]
+          max_retries: 2
+          notebook_task:
+            notebook_path: ../notebooks/03_ingest_weather.ipynb
+            base_parameters:
+              weather_mode: both
+
+        - task_key: ingest_gbfs
+          depends_on: [{ task_key: setup_unity_catalog }]
+          max_retries: 2
+          notebook_task:
+            notebook_path: ../notebooks/01_ingest_gbfs.ipynb
+
+        - task_key: refresh_pipeline
+          depends_on:
+            - { task_key: ingest_trips }
+            - { task_key: ingest_weather }
+            - { task_key: ingest_gbfs }
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.bikes_medallion.id}
+            full_refresh: false
+
+        - task_key: build_features
+          depends_on: [{ task_key: refresh_pipeline }]
+          notebook_task:
+            notebook_path: ../notebooks/05_feature_engineering.ipynb
+
+        - task_key: train_models
+          depends_on: [{ task_key: build_features }]
+          for_each_task:
+            inputs: '["departures", "arrivals"]'
+            concurrency: 2
+            task:
+              task_key: train_model
+              notebook_task:
+                notebook_path: ../notebooks/06_train_demand_model.ipynb
+                base_parameters:
+                  target: "{{input}}"
+
+        - task_key: score_rebalancing
+          depends_on: [{ task_key: train_models }]
+          notebook_task:
+            notebook_path: ../notebooks/07_batch_inference_rebalancing.ipynb
+
+        - task_key: quality_report
+          depends_on: [{ task_key: score_rebalancing }]
+          run_if: ALL_DONE
+          notebook_task:
+            notebook_path: ../notebooks/08_governance_and_quality.ipynb
+
+    # ────────────────────────────────────────────────────────────────────────
+    # 2) De hora em hora: snapshot ao vivo + previsão do tempo → pipeline → recomendações
+    # ────────────────────────────────────────────────────────────────────────
+    bikes_live_rebalancing:
+      name: bikes_live_rebalancing
+      description: Atualiza o estado das estações e gera a lista de rebalanceamento das próximas horas.
+      max_concurrent_runs: 1
+      schedule:
+        quartz_cron_expression: "0 5 * * * ?"
+        timezone_id: ${var.timezone}
+        pause_status: PAUSED # despause na UI ou em prod quando quiser rodar de verdade
+      parameters:
+        - { name: catalog, default: "${var.catalog}" }
+        - { name: gbfs_root_url, default: "${var.gbfs_root_url}" }
+        - { name: timezone, default: "${var.timezone}" }
+        - { name: latitude, default: "${var.latitude}" }
+        - { name: longitude, default: "${var.longitude}" }
+      health:
+        rules:
+          - metric: RUN_DURATION_SECONDS
+            op: GREATER_THAN
+            value: 1800
+      tasks:
+        - task_key: ingest_gbfs
+          max_retries: 3
+          min_retry_interval_millis: 60000
+          notebook_task:
+            notebook_path: ../notebooks/01_ingest_gbfs.ipynb
+
+        - task_key: ingest_weather_forecast
+          max_retries: 3
+          notebook_task:
+            notebook_path: ../notebooks/03_ingest_weather.ipynb
+            base_parameters:
+              weather_mode: forecast
+
+        - task_key: refresh_pipeline
+          depends_on:
+            - { task_key: ingest_gbfs }
+            - { task_key: ingest_weather_forecast }
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.bikes_medallion.id}
+
+        - task_key: score_rebalancing
+          depends_on: [{ task_key: refresh_pipeline }]
+          notebook_task:
+            notebook_path: ../notebooks/07_batch_inference_rebalancing.ipynb
+
+    # ────────────────────────────────────────────────────────────────────────
+    # 3) Mensal: novo mês de viagens → retreino com champion/challenger
+    # ────────────────────────────────────────────────────────────────────────
+    bikes_monthly_retrain:
+      name: bikes_monthly_retrain
+      description: Ingere o mês anterior, recalcula features e retreina; só promove se bater o champion.
+      max_concurrent_runs: 1
+      schedule:
+        quartz_cron_expression: "0 0 6 15 * ?" # dia 15, 06:00 (a Citi Bike publica o mês anterior até ~dia 10)
+        timezone_id: ${var.timezone}
+        pause_status: PAUSED
+      parameters:
+        - { name: catalog, default: "${var.catalog}" }
+        - { name: timezone, default: "${var.timezone}" }
+        - { name: latitude, default: "${var.latitude}" }
+        - { name: longitude, default: "${var.longitude}" }
+        - { name: start_month, default: auto }
+        - { name: end_month, default: auto }
+      tasks:
+        - task_key: ingest_trips
+          max_retries: 2
+          min_retry_interval_millis: 600000
+          notebook_task:
+            notebook_path: ../notebooks/02_ingest_trips_history.ipynb
+
+        - task_key: ingest_weather
+          max_retries: 2
+          notebook_task:
+            notebook_path: ../notebooks/03_ingest_weather.ipynb
+            base_parameters:
+              weather_mode: historical
+
+        - task_key: refresh_pipeline
+          depends_on:
+            - { task_key: ingest_trips }
+            - { task_key: ingest_weather }
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.bikes_medallion.id}
+
+        - task_key: build_features
+          depends_on: [{ task_key: refresh_pipeline }]
+          notebook_task:
+            notebook_path: ../notebooks/05_feature_engineering.ipynb
+
+        - task_key: train_models
+          depends_on: [{ task_key: build_features }]
+          for_each_task:
+            inputs: '["departures", "arrivals"]'
+            concurrency: 2
+            task:
+              task_key: train_model
+              notebook_task:
+                notebook_path: ../notebooks/06_train_demand_model.ipynb
+                base_parameters:
+                  target: "{{input}}"
+
+        - task_key: quality_report
+          depends_on: [{ task_key: train_models }]
+          run_if: ALL_DONE
+          notebook_task:
+            notebook_path: ../notebooks/08_governance_and_quality.ipynb

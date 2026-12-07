@@ -1,0 +1,20 @@
+resources:
+  pipelines:
+    bikes_medallion:
+      name: bikes_medallion
+      catalog: ${var.catalog}
+      schema: bronze # schema padrão; as tabelas publicam em bronze/silver/gold pelo nome completo
+      serverless: true
+      continuous: false
+      channel: CURRENT
+      libraries:
+        - notebook:
+            path: ../pipelines/bikes_medallion_pipeline.ipynb
+      configuration:
+        bikes.catalog: ${var.catalog}
+        bikes.landing_path: /Volumes/${var.catalog}/raw/landing
+        bikes.timezone: ${var.timezone}
+      event_log:
+        catalog: ${var.catalog}
+        schema: ops
+        name: pipeline_event_log

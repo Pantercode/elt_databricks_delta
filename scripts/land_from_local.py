@@ -49,21 +49,41 @@ def land_gbfs(volume: str, tmp: Path, snapshots: int, interval: int) -> None:
             time.sleep(interval)
 
 
+def download_resumable(url: str, dest: Path, attempts: int = 20) -> None:
+    """Download com retomada (HTTP Range): conexões longas com o S3 às vezes param no meio."""
+    total = int(requests.head(url, timeout=30).headers["Content-Length"])
+    for attempt in range(1, attempts + 1):
+        done = dest.stat().st_size if dest.exists() else 0
+        if done >= total:
+            return
+        try:
+            headers = {"Range": f"bytes={done}-"}
+            with requests.get(url, headers=headers, stream=True, timeout=(15, 30)) as r:
+                r.raise_for_status()
+                with open(dest, "ab") as f:
+                    for chunk in r.iter_content(4 << 20):
+                        f.write(chunk)
+        except requests.RequestException as e:
+            print(f"  tentativa {attempt}: parou em {done / 1e6:.0f} MB ({type(e).__name__}), retomando")
+            time.sleep(min(2 * attempt, 20))
+        print(f"  {dest.stat().st_size / 1e6:.0f}/{total / 1e6:.0f} MB")
+    if dest.stat().st_size < total:
+        raise RuntimeError(f"download incompleto: {url}")
+
+
 def land_trips(volume: str, tmp: Path, months: list[str]) -> None:
     for ym in months:
         compact = ym.replace("-", "")
         for suffix in ("citibike-tripdata.zip", "citibike-tripdata.csv.zip"):
             url = f"{TRIPS_BASE}/{compact}-{suffix}"
-            r = requests.get(url, stream=True, timeout=600)
-            if r.status_code == 200:
-                local = tmp / f"{compact}-{suffix}"
-                print(f"download {url}")
-                with open(local, "wb") as f:
-                    for chunk in r.iter_content(8 << 20):
-                        f.write(chunk)
-                upload(local, f"{volume}/trips_zips/{local.name}")
-                local.unlink()
-                break
+            if requests.head(url, timeout=30).status_code != 200:
+                continue
+            local = tmp / f"{compact}-{suffix}"
+            print(f"download {url}")
+            download_resumable(url, local)
+            upload(local, f"{volume}/trips_zips/{local.name}")
+            local.unlink()
+            break
         else:
             print(f"mês {ym} não publicado")
 
